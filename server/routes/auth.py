@@ -1,8 +1,12 @@
-from fastapi import APIRouter
+from datetime import UTC, datetime
 
-from server.config import settings
-from server.db.store import create_user, validate_user_login
+from fastapi import APIRouter
+from sqlalchemy import select, update
+
+from server.db.models.refresh_token import RefreshToken
+from server.db.store import create_user, issue_tokens, validate_user_login
 from server.dependencies import DatabaseDep
+from server.errors import InvalidToken, TokenExpired
 from server.schemas.user import (
     TokenPair,
     TokenRefresh,
@@ -10,7 +14,7 @@ from server.schemas.user import (
     UserLogin,
     UserResponse,
 )
-from server.security import sign_token, verify_token
+from server.security import hash_token
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -25,19 +29,28 @@ def register(body: UserCreate, db: DatabaseDep):
     }
 
 
-@router.post("/login", status_code=200, response_model=TokenPair)
+@router.post("/login", response_model=TokenPair)
 def login(body: UserLogin, db: DatabaseDep):
     user = validate_user_login(db, body.username, body.password)
-    return {
-        "refresh_token": sign_token(user.user_id, settings.refresh_secret, 10080),
-        "access_token": sign_token(user.user_id, settings.access_secret, 15),
-    }
+    return issue_tokens(db, user.user_id)
 
 
-@router.post("/refresh", status_code=200, response_model=TokenPair)
-def refresh_token(body: TokenRefresh):
-    payload = verify_token(body.token, settings.refresh_secret)
-    return {
-        "refresh_token": sign_token(payload["user_id"], settings.refresh_secret, 10080),
-        "access_token": sign_token(payload["user_id"], settings.access_secret, 15),
-    }
+@router.post("/refresh", response_model=TokenPair)
+def refresh_token(body: TokenRefresh, db: DatabaseDep):
+    old = db.scalar(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.token))
+    )
+    if not old:
+        raise InvalidToken()
+    if old.revoked:  # reuse detected, kill the whole family
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.family_id == old.family_id)
+            .values(revoked=True)
+        )
+        db.commit()
+        raise InvalidToken()
+    if old.expires_at < datetime.now(UTC):
+        raise TokenExpired()
+    old.revoked = True
+    return issue_tokens(db, old.user_id, old.family_id)

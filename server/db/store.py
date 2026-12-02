@@ -1,13 +1,20 @@
+import secrets
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from server.config import settings
+from server.db.models.refresh_token import RefreshToken
 from server.db.models.user import User
 from server.errors import InvalidCredentials, UsernameTaken, UserNotFound
 from server.schemas.common import Username
-from server.security import hash_password, verify_password
+from server.security import hash_password, hash_token, sign_token, verify_password
 
 _DUMMY_HASH = hash_password("dummy hash")
+
 
 def get_user(db: Session, user_id: int) -> User:
     user = db.get(User, user_id)
@@ -34,3 +41,20 @@ def create_user(db: Session, username: Username, password: str) -> User:
         raise UsernameTaken() from None
     db.refresh(user)
     return user
+
+
+def issue_tokens(db, user_id: int, family_id: UUID | None = None) -> dict:
+    raw = secrets.token_urlsafe(32)
+    db.add(
+        RefreshToken(
+            user_id=user_id,
+            token_hash=hash_token(raw),
+            family_id=family_id or uuid4(),  # new family on login, same on refresh
+            expires_at=datetime.now(UTC) + timedelta(days=7),
+        )
+    )
+    db.commit()
+    return {
+        "access_token": sign_token(user_id, settings.access_secret, 15),
+        "refresh_token": raw,
+    }

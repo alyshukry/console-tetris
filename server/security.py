@@ -1,3 +1,4 @@
+import hashlib
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -9,6 +10,10 @@ from server.errors import InvalidToken, TokenExpired
 ALGORITHM = "HS256"
 
 _ph = PasswordHasher()
+
+
+def hash_token(raw: str) -> str:
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 def hash_password(password: str) -> str:
@@ -28,6 +33,7 @@ def sign_token(user_id: int, secret: str, ttl: int) -> str:
         "exp": datetime.now(UTC) + timedelta(minutes=ttl),
     }
     return jwt.encode(payload, secret, algorithm=ALGORITHM)
+
 
 def verify_token(token: str, secret: str) -> dict:
     try:
