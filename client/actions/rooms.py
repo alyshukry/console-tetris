@@ -26,7 +26,7 @@ async def create_room(state: ClientState):
         return
 
     state.room_task = asyncio.create_task(
-        run_room(state, session.username, session.access_token, password)
+        run_room(state, session.username, password)
     )
 
 
@@ -68,16 +68,14 @@ async def select_room(host, has_password):
 
 def join_room(host):
     async def action(state: ClientState):
-        session = state.require_session()
         state.room_task = asyncio.create_task(
-            run_room(state, host, session.access_token)
+            run_room(state, host)
         )
 
     return action
 
 
 async def submit_room_password(state: ClientState):
-    session = state.require_session()
     host = state.menu_state.target_host
     if host is None:
         set_message(state.menu_state, "No room selected", "error")
@@ -86,7 +84,7 @@ async def submit_room_password(state: ClientState):
     password = password_field.value
 
     state.room_task = asyncio.create_task(
-        run_room(state, host, session.access_token, password)
+        run_room(state, host, password)
     )
 
 

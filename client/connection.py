@@ -3,6 +3,7 @@ import asyncio
 import websockets
 from websockets import ConnectionClosed, InvalidStatus
 
+from client.api import fresh_access_token
 from client.config import WS_BASE
 from client.loops.gravity import gravity_loop
 from client.loops.ping import ping_loop
@@ -15,8 +16,12 @@ from client.state.menu import set_message
 
 
 async def connect_to_room(
-    state: ClientState, host: str, token: str, password: str | None = None
+    state: ClientState, host: str, password: str | None = None
 ) -> str | None:
+
+    token = await fresh_access_token(state)
+    if token is None:
+        return "Session expired, please log in again"
 
     params = f"?host={host}{'&password=' + password if password is not None else ''}"
 
@@ -57,9 +62,9 @@ async def connect_to_room(
 
 
 async def run_room(
-    state: ClientState, host: str, token: str, password: str | None = None
+    state: ClientState, host: str, password: str | None = None
 ):
-    error = await connect_to_room(state, host, token, password)
+    error = await connect_to_room(state, host, password)
     await set_menu(state, MenuName.MAIN)
     if error:
         set_message(state.menu_state, error, "error")

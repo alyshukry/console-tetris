@@ -30,7 +30,6 @@ async def dev_autostart(
         if not await login(state, user, DEV_PASSWORD):
             return
 
-    token = state.require_session().access_token
     if create:
         if await api(state, "POST", "/rooms", auth=True, json={}) is None:
             return
@@ -42,7 +41,7 @@ async def dev_autostart(
         await set_menu(state, MenuName.MAIN)
         return
 
-    state.room_task = asyncio.create_task(run_room(state, host, token, None))
+    state.room_task = asyncio.create_task(run_room(state, host, None))
     if ready:
         for _ in range(100):  # wait up to ~10s for the connection
             if state.player_state is not None:
