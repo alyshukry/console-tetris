@@ -64,4 +64,4 @@ async def logout(state: ClientState):
     session = state.require_session()
     await api(state, "POST", "/auth/logout", json={"token": session.refresh_token})
     state.session = None
-    await set_menu(state, MenuName.LOGIN)
+    await set_menu(state, MenuName.START)
