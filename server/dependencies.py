@@ -24,12 +24,16 @@ def get_room_manager(conn: HTTPConnection) -> RoomManager:
     return conn.state.room_manager
 
 
-BearerDep = Annotated[HTTPAuthorizationCredentials, Depends(Bearer(auto_error=False))]
+BearerDep = Annotated[
+    HTTPAuthorizationCredentials | None, Depends(Bearer(auto_error=False))
+]
 
 
 def get_current_user(
     creds: BearerDep,
 ) -> User:
+    if creds is None:
+        raise InvalidToken()
     payload = verify_token(creds.credentials, settings.access_secret)
     with SessionLocal() as db:
         try:

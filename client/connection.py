@@ -1,4 +1,5 @@
 import asyncio
+from urllib.parse import urlencode
 
 import websockets
 from websockets import ConnectionClosed, InvalidStatus
@@ -23,11 +24,13 @@ async def connect_to_room(
     if token is None:
         return "Session expired, please log in again"
 
-    params = f"?host={host}{'&password=' + password if password is not None else ''}"
+    params = {"host": host}
+    if password is not None:
+        params["password"] = password
 
     try:
         async with websockets.connect(
-            f"{WS_BASE}/ws{params}",
+            f"{WS_BASE}/ws{urlencode(params)}",
             additional_headers={"Authorization": f"Bearer {token}"},
         ) as ws:
             player_state = PlayerState(ws)
@@ -61,9 +64,7 @@ async def connect_to_room(
     return None
 
 
-async def run_room(
-    state: ClientState, host: str, password: str | None = None
-):
+async def run_room(state: ClientState, host: str, password: str | None = None):
     error = await connect_to_room(state, host, password)
     await set_menu(state, MenuName.MAIN)
     if error:

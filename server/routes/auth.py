@@ -38,7 +38,7 @@ def login(body: UserLogin, db: DatabaseDep):
 @router.post("/refresh", response_model=TokenPair)
 def refresh_token(body: TokenRefresh, db: DatabaseDep):
     old = db.scalar(
-        select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.token))
+        select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.token)).with_for_update()
     )
     if not old:
         raise InvalidToken()

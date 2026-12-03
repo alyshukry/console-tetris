@@ -22,10 +22,14 @@ from shared.room_state import RoomState
 Rooms: TypeAlias = dict[str, Room]
 
 
+EMPTY_ROOM_TIMEOUT = 30
+
+
 class RoomManager:
     def __init__(self):
         self.rooms: Rooms = {}
         self.player_rooms: dict[int, str] = {}
+        self._background: set[asyncio.Task] = set()
 
     def _check_joinable(self, room: Room):
         if room.state != RoomState.LOBBY:
@@ -33,17 +37,19 @@ class RoomManager:
         if len(room.connections) >= room.max_players:
             raise RoomFull()
 
-    def authorize_join(self, host: str, password: str | None, user_id: int) -> Room:
+    def authorize_join(self, host: str, password: str | None) -> Room:
         room = self.rooms.get(host)
         if room is None:
             raise RoomNotFound()
-        if user_id in self.player_rooms:
-            raise AlreadyInRoom()
         self.check_password(room, password)
         self._check_joinable(room)
         return room
 
-    def attach_player(self, room: Room, ws: WebSocket, user_id: int, username: Username) -> Player:
+    def attach_player(
+        self, room: Room, ws: WebSocket, user_id: int, username: Username
+    ) -> Player:
+        if user_id in self.player_rooms:
+            raise AlreadyInRoom()
         self._check_joinable(room)
         self.player_rooms[user_id] = room.host
         player = Player(Board(room.shared_bag), username, user_id)
@@ -66,13 +72,24 @@ class RoomManager:
             if password is not None
             else None
         )
+        if host in self.rooms:
+            raise RoomNameTaken()
         room = Room(
             host,
             hashed_password,
         )
         room.task = asyncio.create_task(run_room(room))
         self.rooms[host] = room
+
+        expiry = asyncio.create_task(self._delete_if_empty(room))
+        self._background.add(expiry)
+        expiry.add_done_callback(self._background.discard)
         return room
+
+    async def _delete_if_empty(self, room: Room):
+        await asyncio.sleep(EMPTY_ROOM_TIMEOUT)
+        if self.rooms.get(room.host) is room and not room.connections:
+            await self.delete_room(room.host)
 
     def check_password(self, room: Room, password: str | None):
         if room.password_hash and not verify_password(
