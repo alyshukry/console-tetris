@@ -1,9 +1,7 @@
 import curses
 
-from client.menu.types import Button, MenuName, Separator, TextField
-
 from client.errors import ClientError
-
+from client.menu.types import Button, MenuName, Separator, TextField
 from client.state.menu import set_message
 
 

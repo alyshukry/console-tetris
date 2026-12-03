@@ -6,6 +6,7 @@ from websockets import ConnectionClosed, ConnectionClosedOK, InvalidStatus
 
 from client.api import fresh_access_token
 from client.config import WS_BASE
+from client.errors import ClientError, Disconnected, ServerUnreachable, SessionExpired
 from client.loops.gravity import gravity_loop
 from client.loops.ping import ping_loop
 from client.loops.receive import receive_loop
@@ -13,9 +14,6 @@ from client.menu.controller import handle_error, set_menu
 from client.menu.types import MenuName
 from client.state.client import ClientState
 from client.state.game import PlayerState
-from client.state.menu import set_message
-
-from client.errors import ClientError, Disconnected, ServerUnreachable, SessionExpired
 
 
 async def connect_to_room(state: ClientState, host: str, password: str | None = None):

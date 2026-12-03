@@ -6,8 +6,6 @@ import time
 import requests
 
 from client.config import HTTP_BASE
-from client.state.menu import set_message
-
 from client.errors import RequestFailed, ServerUnreachable, SessionExpired
 
 _refresh_lock = asyncio.Lock()
@@ -36,7 +34,7 @@ async def api(state, method, path, *, auth=False, **kw) -> requests.Response:
                 raise SessionExpired()
             res = await send(state, method, path, auth, **kw)  # retry once
     except requests.RequestException:
-        raise ServerUnreachable()
+        raise ServerUnreachable() from None
     if not res.ok:
         raise RequestFailed(res)
     return res
@@ -56,7 +54,7 @@ async def refresh_session(state) -> bool:
                 timeout=30,
             )
         except requests.RequestException:
-            raise ServerUnreachable()
+            raise ServerUnreachable() from None
         if not res.ok:
             raise RequestFailed(res)
         data = res.json()
