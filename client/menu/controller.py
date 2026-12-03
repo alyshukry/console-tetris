@@ -2,6 +2,10 @@ import curses
 
 from client.menu.types import Button, MenuName, Separator, TextField
 
+from client.errors import ClientError
+
+from client.state.menu import set_message
+
 
 async def set_menu(state, menu_name: MenuName):
     menu_state = state.menu_state
@@ -43,7 +47,10 @@ async def handle_menu_input(menu_state, state, key):
             if isinstance(item, TextField):
                 menu_state.editing = True
             else:
-                await item.action(state)
+                try:
+                    await item.action(state)
+                except ClientError as e:
+                    await handle_error(state, e)
     else:
         if key in (curses.KEY_ENTER, 10, 13, 27):  # Enter or Esc
             if key in (curses.KEY_ENTER, 10, 13):
@@ -58,3 +65,11 @@ async def handle_menu_input(menu_state, state, key):
             item.value = item.value[:-1]
         elif 32 <= key <= 126 and len(item.value) < item.max_len:
             item.value += chr(key)
+
+
+async def handle_error(state, err: ClientError, default_menu=None):
+    await err.cleanup(state)
+    menu = err.menu or default_menu
+    if menu is not None:
+        await set_menu(state, menu)
+    set_message(state.menu_state, err.message, "error")

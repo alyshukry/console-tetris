@@ -8,6 +8,8 @@ import requests
 from client.config import HTTP_BASE
 from client.state.menu import set_message
 
+from client.errors import RequestFailed, ServerUnreachable, SessionExpired
+
 _refresh_lock = asyncio.Lock()
 
 
@@ -25,29 +27,18 @@ async def send(state, method, path, auth, **kw):
     )
 
 
-async def api(state, method, path, *, auth=False, error="Request failed", **kw):
+async def api(state, method, path, *, auth=False, **kw) -> requests.Response:
     try:
         res = await send(state, method, path, auth, **kw)
 
         if res.status_code == 401 and auth:
-            if await refresh_session(state):
-                res = await send(state, method, path, auth, **kw)  # retry once
-            else:
-                set_message(
-                    state.menu_state, "Session expired, please log in again", "error"
-                )
-                return None
+            if not await refresh_session(state):
+                raise SessionExpired()
+            res = await send(state, method, path, auth, **kw)  # retry once
     except requests.RequestException:
-        set_message(state.menu_state, "Can't reach server", "error")
-        return None
-
+        raise ServerUnreachable()
     if not res.ok:
-        try:
-            detail = res.json().get("detail", error)
-        except ValueError:
-            detail = error
-        set_message(state.menu_state, f"{detail} (HTTP {res.status_code})", "error")
-        return None
+        raise RequestFailed(res)
     return res
 
 
@@ -65,9 +56,9 @@ async def refresh_session(state) -> bool:
                 timeout=30,
             )
         except requests.RequestException:
-            return False
+            raise ServerUnreachable()
         if not res.ok:
-            return False
+            raise RequestFailed(res)
         data = res.json()
         session.access_token = data["access_token"]
         session.refresh_token = data["refresh_token"]

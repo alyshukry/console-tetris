@@ -2,27 +2,27 @@ import asyncio
 from urllib.parse import urlencode
 
 import websockets
-from websockets import ConnectionClosed, InvalidStatus
+from websockets import ConnectionClosed, ConnectionClosedOK, InvalidStatus
 
 from client.api import fresh_access_token
 from client.config import WS_BASE
 from client.loops.gravity import gravity_loop
 from client.loops.ping import ping_loop
 from client.loops.receive import receive_loop
-from client.menu.controller import set_menu
+from client.menu.controller import handle_error, set_menu
 from client.menu.types import MenuName
 from client.state.client import ClientState
 from client.state.game import PlayerState
 from client.state.menu import set_message
 
+from client.errors import ClientError, Disconnected, ServerUnreachable, SessionExpired
 
-async def connect_to_room(
-    state: ClientState, host: str, password: str | None = None
-) -> str | None:
+
+async def connect_to_room(state: ClientState, host: str, password: str | None = None):
 
     token = await fresh_access_token(state)
     if token is None:
-        return "Session expired, please log in again"
+        raise SessionExpired()
 
     params = {"host": host}
     if password is not None:
@@ -30,7 +30,7 @@ async def connect_to_room(
 
     try:
         async with websockets.connect(
-            f"{WS_BASE}/ws{urlencode(params)}",
+            f"{WS_BASE}/ws?{urlencode(params)}",
             additional_headers={"Authorization": f"Bearer {token}"},
         ) as ws:
             player_state = PlayerState(ws)
@@ -53,19 +53,24 @@ async def connect_to_room(
                 for t in tasks:
                     t.cancel()
                 await asyncio.gather(*tasks, return_exceptions=True)
-    except ConnectionClosed as e:
-        return e.rcvd.reason if e.rcvd and e.rcvd.reason else "Disconnected"
-    except InvalidStatus:
-        return "Server rejected the connection"
-    except OSError:
-        return "Can't reach the server"
-    except KeyboardInterrupt:
+    except ConnectionClosedOK:
         pass
-    return None
+    except ConnectionClosed as e:
+        if e.rcvd and e.rcvd.code == 4401:  # server's 4000 + 401
+            raise SessionExpired() from None
+        raise Disconnected(e.rcvd.reason if e.rcvd and e.rcvd.reason else None) from None
+    except InvalidStatus as e:
+        if e.response.status_code == 401:
+            raise SessionExpired() from None
+        raise ClientError("Server rejected the connection") from None
+    except OSError:
+        raise ServerUnreachable() from None
 
 
 async def run_room(state: ClientState, host: str, password: str | None = None):
-    error = await connect_to_room(state, host, password)
-    await set_menu(state, MenuName.MAIN)
-    if error:
-        set_message(state.menu_state, error, "error")
+    try:
+        await connect_to_room(state, host, password)
+    except ClientError as e:
+        await handle_error(state, e, default_menu=MenuName.MAIN)
+    else:
+        await set_menu(state, MenuName.MAIN)
