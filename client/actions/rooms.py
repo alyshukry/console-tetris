@@ -7,6 +7,7 @@ from client.menu.controller import set_menu
 from client.menu.types import Button, MenuItem, MenuName, TextField
 from client.state.client import ClientState
 from client.state.menu import set_message
+from client.errors import ClientError
 from net.protocol import encode
 
 
@@ -78,8 +79,7 @@ def join_room(host):
 async def submit_room_password(state: ClientState):
     host = state.menu_state.target_host
     if host is None:
-        set_message(state.menu_state, "No room selected", "error")
-        return
+        raise ClientError("No room selected")
     password_field = cast(TextField, state.menu_state.menu.fixed_items[0])
     password = password_field.value
 

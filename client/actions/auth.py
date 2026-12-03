@@ -7,6 +7,8 @@ from client.state.client import ClientState
 from client.state.menu import set_message
 from client.state.session import Session
 
+from client.errors import ClientError
+
 
 async def login(state: ClientState, username, password) -> bool:
     menu_state = state.menu_state
@@ -41,8 +43,7 @@ async def submit_register(state: ClientState):
     fields = cast(list[TextField], menu.fixed_items[:3])
     username, password, confirm = (field.value for field in fields)
     if password != confirm:
-        set_message(menu_state, "Passwords don't match", "error")
-        return
+        raise ClientError("Passwords don't match")
 
     set_message(menu_state, "Contacting server... (may take a while if asleep)", "info")
 
@@ -57,3 +58,10 @@ async def submit_register(state: ClientState):
 
     if await login(state, username, password):
         await set_menu(state, MenuName.MAIN)
+
+
+async def logout(state: ClientState):
+    session = state.require_session()
+    await api(state, "POST", "/auth/logout", json={"token": session.refresh_token})
+    state.session = None
+    await set_menu(state, MenuName.LOGIN)

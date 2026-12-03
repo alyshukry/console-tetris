@@ -1,4 +1,5 @@
 from client.actions.auth import (
+    logout,
     submit_login,
     submit_register,
 )
@@ -55,6 +56,7 @@ MENUS: dict[MenuName, Menu] = {
         fixed_items=[
             Button("Join Room", go_to(MenuName.ROOMS)),
             Button("Create Room", go_to(MenuName.CREATE_ROOM)),
+            Button("Log Out", logout),
             Button("Quit", quit_app),
         ],
         show_logo=True,

@@ -35,6 +35,20 @@ def login(body: UserLogin, db: DatabaseDep):
     return issue_tokens(db, user.user_id)
 
 
+@router.post("/logout", status_code=204)
+def logout(body: TokenRefresh, db: DatabaseDep):
+    row = db.scalar(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.token))
+    )
+    if row:
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.family_id == row.family_id)
+            .values(revoked=True)
+        )
+        db.commit()
+
+
 @router.post("/refresh", response_model=TokenPair)
 def refresh_token(body: TokenRefresh, db: DatabaseDep):
     old = db.scalar(
