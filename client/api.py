@@ -55,6 +55,8 @@ async def refresh_session(state) -> bool:
             )
         except requests.RequestException:
             raise ServerUnreachable() from None
+        if res.status_code == 401:
+            raise SessionExpired()
         if not res.ok:
             raise RequestFailed(res)
         data = res.json()
