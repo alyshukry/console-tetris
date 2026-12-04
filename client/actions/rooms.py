@@ -3,11 +3,11 @@ from typing import cast
 
 from client.api import api
 from client.connection import run_room
+from client.errors import ClientError
 from client.menu.controller import set_menu
 from client.menu.types import Button, MenuItem, MenuName, TextField
 from client.state.client import ClientState
 from client.state.menu import set_message
-from client.errors import ClientError
 from net.protocol import encode
 
 

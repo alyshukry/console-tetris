@@ -13,6 +13,7 @@ from server.errors import (
     RoomNotFound,
     WrongPassword,
 )
+from server.metrics import track
 from server.models.player import Player
 from server.models.room import Room
 from server.schemas.common import Username
@@ -84,6 +85,9 @@ class RoomManager:
         expiry = asyncio.create_task(self._delete_if_empty(room))
         self._background.add(expiry)
         expiry.add_done_callback(self._background.discard)
+
+        track("room_created")  # tracking for cv
+
         return room
 
     async def _delete_if_empty(self, room: Room):

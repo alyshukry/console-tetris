@@ -6,6 +6,7 @@ from game.constants import TICKS_PER_SECOND
 from game.seven_bag import SevenBag
 from net.serialization import serialize_board
 from server.config import settings
+from server.metrics import track
 from server.models.player import Player
 from shared.room_state import RoomState
 
@@ -54,23 +55,26 @@ async def set_room_state(room, new_state: "RoomState", extra: dict | None = None
 
 
 async def start_game(room):
-        for player in list(room.connections.values()):
-            player.outbox.append(
-                (
-                    "welcome_info",
-                    {
-                        "your_board": serialize_board(player.board, player.username),
-                        "your_id": player.player_id,
-                        "ticks_per_second": TICKS_PER_SECOND,
-                        "gravity_ticks": room.gravity_ticks,
-                        "tick": room.tick,
-                    },
-                )
+    for player in list(room.connections.values()):
+        player.outbox.append(
+            (
+                "welcome_info",
+                {
+                    "your_board": serialize_board(player.board, player.username),
+                    "your_id": player.player_id,
+                    "ticks_per_second": TICKS_PER_SECOND,
+                    "gravity_ticks": room.gravity_ticks,
+                    "tick": room.tick,
+                },
             )
-            player.outbox.append(("all_boards", all_boards_payload(room)))
+        )
+        player.outbox.append(("all_boards", all_boards_payload(room)))
 
-        room.start_time = time.monotonic()
-        await set_room_state(room, RoomState.IN_GAME)
+    room.start_time = time.monotonic()
+    await set_room_state(room, RoomState.IN_GAME)
+    track(
+        "match_started", data={"player_count": len(room.connections)}
+    )  # tracking for cv
 
 
 async def end_game(room, winners: list[Player]):
@@ -80,9 +84,11 @@ async def end_game(room, winners: list[Player]):
     await asyncio.sleep(5)
     await reset_to_lobby(room)
 
+
 def all_boards_payload(room):
     return {
         "boards": {
-            p.player_id: serialize_board(p.board, p.username) for p in room.connections.values()
+            p.player_id: serialize_board(p.board, p.username)
+            for p in room.connections.values()
         }
     }

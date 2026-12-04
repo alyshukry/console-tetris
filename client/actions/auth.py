@@ -1,13 +1,12 @@
 from typing import cast
 
 from client.api import api
+from client.errors import ClientError
 from client.menu.controller import set_menu
 from client.menu.types import MenuName, TextField
 from client.state.client import ClientState
 from client.state.menu import set_message
 from client.state.session import Session
-
-from client.errors import ClientError
 
 
 async def login(state: ClientState, username, password) -> bool:
